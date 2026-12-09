@@ -20,7 +20,7 @@ on:
         description: "Cekirdek adi"
         required: false
         type: string
-        default: "YukiBORE"
+        default: "KazeBORE"
   workflow_call:
     inputs:
       version:
@@ -79,7 +79,7 @@ on:
       brand_name:
         required: false
         type: string
-        default: YukiBORE
+        default: KazeBORE
       keep_kmi:
         required: false
         type: boolean
@@ -101,7 +101,7 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-Battery' }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-UltraBattery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -110,10 +110,10 @@ jobs:
       EFF_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
       EFF_SUBLEVEL: ${{ inputs.sublevel || '97' }}
       EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || '2026-03' }}
-      EFF_VARIANT: ${{ inputs.variant || 'BORE-Battery' }}
-      EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc' }}
+      EFF_VARIANT: ${{ inputs.variant || 'BORE-UltraBattery' }}
+      EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc,Unicode' }}
       EFF_ROOT_FLAVOR: ${{ inputs.root_flavor || 'none' }}
-      EFF_BRAND_NAME: ${{ inputs.brand_name || 'YukiBORE' }}
+      EFF_BRAND_NAME: ${{ inputs.brand_name || 'KazeBORE' }}
       EFF_PAGE_SIZE: ${{ inputs.page_size || '4k' }}
     steps:
       - name: Checkout Repository
@@ -239,13 +239,19 @@ jobs:
           android_version: ${{ env.EFF_ANDROID_VERSION }}
           sublevel: ${{ steps.extract.outputs.sublevel }}
 
+      - name: Apply Unicode Fix Patch
+        if: contains(env.EFF_FEATURE_SET, 'Unicode')
+        uses: ./.github/actions/unicode-fix
+        with:
+          kernel_version: ${{ env.EFF_KERNEL_VERSION }}
+
       - name: Apply Performance Patches
         uses: ./.github/actions/performance
         if: contains(env.EFF_FEATURE_SET, 'Perf')
         with:
           kernel_version: ${{ env.EFF_KERNEL_VERSION }}
 
-      - name: Apply BORE Scheduler and Battery Tweaks
+      - name: Apply BORE Scheduler and Ultra Battery Tweaks
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
@@ -257,6 +263,12 @@ jobs:
           CONFIG_SCHED_BORE=y
           CONFIG_HZ_250=y
           # CONFIG_HZ_1000 is not set
+          CONFIG_RCU_LAZY=y
+          CONFIG_LRU_GEN=y
+          CONFIG_LRU_GEN_ENABLED=y
+          CONFIG_ZRAM_DEF_COMP_ZSTD=y
+          CONFIG_TCP_CONG_BBR=y
+          CONFIG_DEFAULT_BBR=y
           EOF
 
       - name: Setup Misc Configs
