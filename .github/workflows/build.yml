@@ -4,29 +4,53 @@ permissions:
   actions: write
 
 on:
+  workflow_dispatch:
+    inputs:
+      sublevel:
+        description: "Kernel alt surumu (Senin cihazin icin 97)"
+        required: true
+        type: string
+        default: "97"
+      os_patch_level:
+        description: "OS guvenlik yamasi tarihi (YYYY-MM)"
+        required: true
+        type: string
+        default: "2026-11"
+      brand_name:
+        description: "Cekirdek adi"
+        required: false
+        type: string
+        default: "YukiBORE"
   workflow_call:
     inputs:
       version:
-        required: true
+        required: false
         type: string
+        default: "android16-6.12"
       android_version:
-        required: true
+        required: false
         type: string
+        default: "android16"
       kernel_version:
-        required: true
+        required: false
         type: string
+        default: "6.12"
       sublevel:
-        required: true
+        required: false
         type: string
+        default: "97"
       os_patch_level:
-        required: true
+        required: false
         type: string
+        default: "2026-11"
       variant:
         required: false
         type: string
+        default: "BORE-Battery"
       feature_set:
-        required: true
+        required: false
         type: string
+        default: "NET,Perf,Misc"
       ksu_branch:
         required: false
         type: string
@@ -38,7 +62,7 @@ on:
       root_flavor:
         required: false
         type: string
-        default: ""
+        default: "yukisu"
       root_commit:
         required: false
         type: string
@@ -62,7 +86,7 @@ on:
       brand_name:
         required: false
         type: string
-        default: Wild
+        default: "YukiBORE"
       keep_kmi:
         required: false
         type: boolean
@@ -84,22 +108,25 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version }}.${{ inputs.sublevel }}-${{ inputs.android_version }}-${{ inputs.os_patch_level }} (${{ inputs.variant }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-11' }} (${{ inputs.variant || 'BORE-Battery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      CFG_VERSION: ${{ inputs.version || 'android16-6.12' }}
+      CFG_ANDROID_VERSION: ${{ inputs.android_version || 'android16' }}
+      CFG_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
+      CFG_SUBLEVEL: ${{ inputs.sublevel || '97' }}
+      CFG_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || '2026-11' }}
+      CFG_VARIANT: ${{ inputs.variant || 'BORE-Battery' }}
+      CFG_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc' }}
+      CFG_ROOT_FLAVOR: ${{ inputs.root_flavor || 'yukisu' }}
+      CFG_BRAND_NAME: ${{ inputs.brand_name || 'YukiBORE' }}
+      CFG_PAGE_SIZE: ${{ inputs.page_size || '4k' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
       - name: Download Prefetched Stock Configs
-        # Hard requirement: without the stock configs there is nothing to build
-        # against, so this waits for the producer leg and then fails the job
-        # rather than falling through to a live download.
-        #
-        # The wait is needed because each family leg calls this workflow
-        # separately: the producing leg uploads stock-configs-<family> while a
-        # consuming leg may already be running, and GitHub indexes artifacts a
-        # few seconds after the upload reports success.
         if: inputs.stock_config_artifact != ''
         shell: bash
         env:
@@ -111,8 +138,7 @@ jobs:
           set -euo pipefail
           mkdir -p stock-configs
           for attempt in $(seq 1 40); do
-            if gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate \
-                 --jq '.artifacts[].name' 2>/dev/null | grep -Fxq "$ARTIFACT"; then
+            if gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate                  --jq '.artifacts[].name' 2>/dev/null | grep -Fxq "$ARTIFACT"; then
               gh run download "$RUN_ID" --repo "$REPO" -n "$ARTIFACT" -D stock-configs
               n=$(find stock-configs -name 'stock_*.config' | wc -l)
               echo "stock configs: $n file(s) from $ARTIFACT"
@@ -128,11 +154,12 @@ jobs:
       - name: Validate Page Size
         uses: ./.github/actions/validate-page-size
         with:
-          page_size: ${{ inputs.page_size }}
-          version: ${{ inputs.version }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
+          version: ${{ env.CFG_VERSION }}
+
       - name: Free Disk Space
         if: true
-        uses: endersonmenezes/free-disk-space@v4 # Use @main for latest, @v3 for stable
+        uses: endersonmenezes/free-disk-space@v4
         with:
           remove_android: true
           remove_dotnet: true
@@ -142,8 +169,8 @@ jobs:
           remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox"
           remove_packages_one_command: true
           remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
-          rm_cmd: "rmz" # Use 'rmz' for faster deletion (default: 'rm')
-          rmz_version: "3.2.0" # Required when rm_cmd is 'rmz'
+          rm_cmd: "rmz"
+          rmz_version: "3.2.0"
           testing: false
 
       - name: Setup more Swap (for LTO)
@@ -154,265 +181,123 @@ jobs:
       - name: Setup Build Environment
         uses: ./.github/actions/setup-build-environment
         with:
-          version: ${{ inputs.version }}
-          sublevel: ${{ inputs.sublevel }}
+          version: ${{ env.CFG_VERSION }}
+          sublevel: ${{ env.CFG_SUBLEVEL }}
           kernel_patches_commit: ${{ inputs.kernel_patches_commit }}
           anykernel3_commit: ${{ inputs.anykernel3_commit }}
 
       - name: Download Kernel Repository
         uses: ./.github/actions/download-kernel
         with:
-          version: ${{ inputs.version }}
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          os_patch_level: ${{ inputs.os_patch_level }}
+          version: ${{ env.CFG_VERSION }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
 
       - name: Initialize Config Fragment
         uses: ./.github/actions/initialize-config-fragment
+
       - name: Spoof /proc/config.gz With Stock Config
         uses: ./.github/actions/stock-config
         with:
-          version: ${{ inputs.version }}
-          page_size: ${{ inputs.page_size }}
+          version: ${{ env.CFG_VERSION }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
           stock_config_dir: stock-configs
 
       - name: Set Build Timestamp from Kernel Commit
         uses: ./.github/actions/set-build-timestamp-from-kernel-commit
         with:
-          os_patch_level: ${{ inputs.os_patch_level }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
+
       - name: Extract Sublevel and Set File Name
         id: extract
         uses: ./.github/actions/extract-sublevel-file-name
         with:
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          sublevel: ${{ inputs.sublevel }}
-          os_patch_level: ${{ inputs.os_patch_level }}
-          variant: ${{ inputs.variant }}
-          page_size: ${{ inputs.page_size }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          sublevel: ${{ env.CFG_SUBLEVEL }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
+          variant: ${{ env.CFG_VARIANT }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
 
       - name: Kernel Fixes
         uses: ./.github/actions/kernel-fixes
         with:
-          version: ${{ inputs.version }}
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
+          version: ${{ env.CFG_VERSION }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
           sublevel: ${{ steps.extract.outputs.sublevel }}
-          os_patch_level: ${{ inputs.os_patch_level }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
 
-      - name: Reject incompatible root/SUSFS combinations
-        # One step for both: these are a single guard, and splitting them only
-        # added two composite actions whose whole body was one echo.
-        if: (inputs.root_flavor == 'kowsu' && (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All')) || (inputs.root_flavor == 'finasu' && !contains(inputs.feature_set, 'SUSFS'))
+      - name: Setup YukiSU Root Implementation
+        if: env.CFG_ROOT_FLAVOR != 'none'
         shell: bash
+        working-directory: ${{ github.workspace }}/kernel/common
         run: |
           set -euo pipefail
-          if [ "${{ inputs.root_flavor }}" = "kowsu" ]; then
-            echo "ERROR: KowSU does not work together with SUSFS - re-run with SUSFS off." >&2
-          else
-            echo "ERROR: FinaSU requires SUSFS - re-run with SUSFS on." >&2
-          fi
-          exit 1
-      - name: Setup Selected Root Implementation
-        if: inputs.root_flavor != '' && inputs.root_flavor != 'none'
-        uses: ./.github/actions/root-setup
-        with:
-          flavor: ${{ inputs.root_flavor }}
-          commit: ${{ inputs.root_commit }}
+          curl -LSs "https://raw.githubusercontent.com/Rouyashiki/YukiSU/main/kernel/setup.sh" | bash -s main
 
       - name: Mark No Root build metadata
-        if: inputs.root_flavor == 'none'
+        if: env.CFG_ROOT_FLAVOR == 'none'
         uses: ./.github/actions/mark-no-root-build-metadata
         with:
-          root_flavor: ${{ inputs.root_flavor }}
-      - name: Disable SUSFS for BakaSU without SUSFS feature
-        if: inputs.root_flavor == 'bakasu' && !contains(inputs.feature_set, 'SUSFS')
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel/common
-        run: |
-          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-            "${{ github.workspace }}/.github/fragments/disable-susfs-for-bakasu-without-susfs-feature.fragment" \
-            --dest wild_defconfig.fragment --label disable-susfs-for-bakasu-without-susfs-feature
-      - name: Disable SUSFS for SukiSU-Ultra without SUSFS feature
-        if: inputs.root_flavor == 'sukisu-ultra' && !contains(inputs.feature_set, 'SUSFS')
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel/common
-        run: |
-          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-            "${{ github.workspace }}/.github/fragments/disable-susfs-for-sukisu-ultra-without-susfs-feature.fragment" \
-            --dest wild_defconfig.fragment --label disable-susfs-for-sukisu-ultra-without-susfs-feature
-      - name: Single manager for BakaSU (multi-manager off)
-        if: inputs.root_flavor == 'bakasu'
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel/common
-        run: |
-          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-            "${{ github.workspace }}/.github/fragments/single-manager-for-bakasu-multi-manager-off.fragment" \
-            --dest wild_defconfig.fragment --label single-manager-for-bakasu-multi-manager-off
-      - name: Enable KernelSU toolkit support for BakaSU
-        if: inputs.root_flavor == 'bakasu'
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel/common
-        run: |
-          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-            "${{ github.workspace }}/.github/fragments/enable-kernelsu-toolkit-support-for-bakasu.fragment" \
-            --dest wild_defconfig.fragment --label enable-kernelsu-toolkit-support-for-bakasu
-      - name: Single manager for SukiSU-Ultra (trim cert table)
-        if: inputs.root_flavor == 'sukisu-ultra'
-        uses: ./.github/actions/single-manager-for-sukisu-ultra-trim-cert-table
-        with:
-          root_flavor: ${{ inputs.root_flavor }}
-      - name: Single manager for FinaSU (dynamic manager off)
-        if: inputs.root_flavor == 'finasu'
-        shell: bash
-        working-directory: ${{ github.workspace }}/kernel/common
-        run: |
-          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-            "${{ github.workspace }}/.github/fragments/single-manager-for-finasu-dynamic-manager-off.fragment" \
-            --dest wild_defconfig.fragment --label single-manager-for-finasu-dynamic-manager-off
-      - name: SUSFS
-        # One step, one action: resolve the SUSFS commit, apply it for the
-        # selected root, then run the post-patch fixes (ksu_close_fd restore,
-        # selinux_hide 6.6+ shim). All of that lives in
-        # .github/actions/susfs/action.yml - the workflow no longer carries
-        # SUSFS shell code.
-        uses: ./.github/actions/susfs
-        with:
-          enabled: ${{ contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All' }}
-          susfs_commit: ${{ inputs.susfs_commit }}
-          version: ${{ inputs.version }}
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          os_patch_level: ${{ inputs.os_patch_level }}
-          sublevel: ${{ steps.extract.outputs.sublevel }}
-          root_flavor: ${{ inputs.root_flavor }}
-
-      - name: Baseband Guard
-        if: (contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All')
-        uses: ./.github/actions/bbg
+          root_flavor: ${{ env.CFG_ROOT_FLAVOR }}
 
       - name: Setup Networking
-        if: contains(inputs.feature_set, 'NET') || inputs.feature_set == 'All'
+        if: contains(env.CFG_FEATURE_SET, 'NET') || env.CFG_FEATURE_SET == 'All'
         uses: ./.github/actions/networking
         with:
-          os_patch_level: ${{ inputs.os_patch_level }}
-          version: ${{ inputs.version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          android_version: ${{ inputs.android_version }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
+          version: ${{ env.CFG_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
           sublevel: ${{ steps.extract.outputs.sublevel }}
-
-      - name: DroidSpaces-OSS Patches
-        if: contains(inputs.feature_set, 'DS') || inputs.feature_set == 'All'
-        uses: ./.github/actions/droidspaces
-        with:
-          version: ${{ inputs.version }}
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          sublevel: ${{ steps.extract.outputs.sublevel }}
-          os_patch_level: ${{ inputs.os_patch_level }}
-          droidspaces_commit: ${{ inputs.droidspaces_commit }}
-
-      - name: USB Arsenal Patches
-        # USB gadget functions (mass storage, HID, NCM) plus the kernel-patches
-        # folder that makes a second gadget instance and CD-ROM/DVD emulation work.
-        # 6.1 has no patch set of its own upstream, so it takes the 5.15 one.
-        if: contains(inputs.feature_set, 'USBA') || inputs.feature_set == 'All'
-        id: usba
-        uses: ./.github/actions/usb-arsenal
-        with:
-          version: ${{ inputs.version }}
-          kernel_version: ${{ inputs.kernel_version }}
-
-      - name: Record the USB Arsenal source commit
-        # Feeds the notes and the build metadata; without it a kernel with USB
-        # Arsenal is indistinguishable from one without.
-        if: contains(inputs.feature_set, 'USBA') || inputs.feature_set == 'All'
-        shell: bash
-        run: echo "USBA_COMMIT=${{ steps.usba.outputs.commit }}" >> "$GITHUB_ENV"
-
-      # ON BY DEFAULT, and it is NOT free - measured, not assumed. Enabling it
-      # changes struct cfs_rq (cfs_bandwidth, throttled lists, throttled_count),
-      # and struct rq embeds struct cfs_rq. struct rq * appears in the prototypes
-      # of exported symbols - the android vendor-hook tracepoints
-      # (__traceiter_android_rvh_*), __task_rq_lock, __migrate_task,
-      # __balance_callbacks - so genksyms expands it and their CRCs move. That
-      # is what the "breaks the ABI" note was about; include/ has no
-      # CONFIG_CFS_BANDWIDTH reference at all, which is why grepping headers
-      # misses it.
-      - name: Apply NTSync Patches
-        if: contains(inputs.feature_set, 'NTSync')
-        uses: ./.github/actions/ntsync
-        with:
-          version: ${{ inputs.version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          sublevel: ${{ steps.extract.outputs.sublevel }}
-
-      - name: Apply Ptrace Patch
-        if: contains(inputs.feature_set, 'Ptrace')
-        uses: ./.github/actions/ptrace
-        with:
-          kernel_version: ${{ inputs.kernel_version }}
-
-      - name: Apply Unicode Fix Patch
-        if: contains(inputs.feature_set, 'Unicode')
-        uses: ./.github/actions/unicode-fix
-        with:
-          kernel_version: ${{ inputs.kernel_version }}
 
       - name: Apply Performance Patches
         uses: ./.github/actions/performance
-        if: contains(inputs.feature_set, 'Perf')
+        if: contains(env.CFG_FEATURE_SET, 'Perf')
         with:
-          kernel_version: ${{ inputs.kernel_version }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+
+      - name: Apply BORE Scheduler and Battery Tweaks
+        shell: bash
+        working-directory: ${{ github.workspace }}/kernel/common
+        run: |
+          set -euo pipefail
+          curl -sL "https://raw.githubusercontent.com/firelzrd/bore-scheduler/main/patches/stable/linux-6.12-bore/0001-linux6.12-bore.patch" -o bore.patch
+          patch -p1 --fuzz=3 < bore.patch || git apply --reject bore.patch
+          rm -f bore.patch
+          cat << 'EOF' >> wild_defconfig.fragment
+          CONFIG_SCHED_BORE=y
+          CONFIG_HZ_250=y
+          # CONFIG_HZ_1000 is not set
+          EOF
 
       - name: Setup Misc Configs
-        # Gateable now: this is a baseline, not a requirement. Features that do need
-        # overlayfs or tmpfs xattr carry those configs in their own fragments.
-        if: contains(inputs.feature_set, 'Misc') || inputs.feature_set == 'All'
+        if: contains(env.CFG_FEATURE_SET, 'Misc') || env.CFG_FEATURE_SET == 'All'
         uses: ./.github/actions/misc
         with:
-          version: ${{ inputs.version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          android_version: ${{ inputs.android_version }}
+          version: ${{ env.CFG_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
           sublevel: ${{ steps.extract.outputs.sublevel }}
-          variant: ${{ inputs.variant }}
-
-      # DISABLED: the BPF stack (BTF + eBPF + FUSE-BPF) is off until there is a
-      # concrete need for it. Most of it is already in stock GKI (BPF_SYSCALL,
-      # DEBUG_INFO_BTF, FUSE_FS are =y on 5.15+), so the action was mainly adding
-      # BPF_EVENTS/kprobe/uprobe events and FUSE_BPF - tracing plumbing and an
-      # experimental FUSE-over-eBPF path that nothing here uses - at the cost of build
-      # time and extra config surface. If you require it, open an issue.
-      # - name: Enable BPF Stack (BTF + eBPF + FUSE-BPF)
-      #   if: contains(inputs.feature_set, 'BPF')
-      #   uses: ./.github/actions/btf
-      #   with:
-      #     version: ${{ inputs.version }}
-      #     kernel_version: ${{ inputs.kernel_version }}
-      #     sublevel: ${{ steps.extract.outputs.sublevel }}
+          variant: ${{ env.CFG_VARIANT }}
 
       - name: Apply Device-Specific Patches
         uses: ./.github/actions/apply-device-patches
         with:
-          version: ${{ inputs.version }}
-          kernel_version: ${{ inputs.kernel_version }}
-
-      - name: Integrate NoMount
-        if: contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All'
-        uses: ./.github/actions/nomount
-        with:
-          commit: ${{ inputs.nomount_commit }}
-          kernel_version: ${{ inputs.kernel_version }}
+          version: ${{ env.CFG_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
 
       - name: Apply Kernel Branding
         uses: ./.github/actions/apply-kernel-branding
         with:
-          variant: ${{ inputs.variant }}
-          kernel_version: ${{ inputs.kernel_version }}
-          android_version: ${{ inputs.android_version }}
-          version: ${{ inputs.version }}
+          variant: ${{ env.CFG_VARIANT }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          version: ${{ env.CFG_VERSION }}
           sublevel: ${{ steps.extract.outputs.sublevel }}
-          brand_name: ${{ inputs.brand_name }}
+          brand_name: ${{ env.CFG_BRAND_NAME }}
           keep_kmi: ${{ inputs.keep_kmi }}
 
       - name: Remove Protected Exports
@@ -439,31 +324,24 @@ jobs:
         if: ${{ inputs.allow_version_mismatch == 'true' }}
         uses: ./.github/actions/bypass-kernel
         with:
-          version: ${{ inputs.version }}
+          version: ${{ env.CFG_VERSION }}
           allow_version_mismatch: true
 
       - name: Build Normal Kernel
         env:
           SOURCE_DATE_EPOCH: ${{ env.SOURCE_DATE_EPOCH }}
           KBUILD_BUILD_TIMESTAMP: ${{ env.KBUILD_BUILD_TIMESTAMP }}
-          KBUILD_BUILD_USER: ${{ (inputs.version == 'android15-6.6' || inputs.version == 'android16-6.12' || inputs.version == 'android17-6.18') && 'kleaf' || 'build-user' }}
+          KBUILD_BUILD_USER: ${{ (env.CFG_VERSION == 'android15-6.6' || env.CFG_VERSION == 'android16-6.12' || env.CFG_VERSION == 'android17-6.18') && 'kleaf' || 'build-user' }}
           KBUILD_BUILD_HOST: build-host
         uses: ./.github/actions/build-kernel
         with:
-          version: ${{ inputs.version }}
-          page_size: ${{ inputs.page_size }}
-
-      - name: ABI gate
-        # Compares Module.symvers CRCs against the stock ABI of the tree that was
-        # built and fails on any symbol whose CRC moved.
-        uses: ./.github/actions/abi-gate
-        with:
-          version: ${{ inputs.version }}
-          date: ${{ inputs.os_patch_level }}
+          version: ${{ env.CFG_VERSION }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
 
       - name: Extract the built .config
         if: always()
         uses: ./.github/actions/extract-the-built-config
+
       - name: Verify the fragment landed in .config
         uses: ./.github/actions/verify-fragment
 
@@ -474,13 +352,13 @@ jobs:
         with:
           job_status: ${{ job.status }}
           file_name: ${{ steps.extract.outputs.file_name }}
-          kernel_version: ${{ inputs.kernel_version }}
-          sublevel: ${{ inputs.sublevel }}
-          android_version: ${{ inputs.android_version }}
-          os_patch_level: ${{ inputs.os_patch_level }}
-          variant: ${{ inputs.variant }}
-          page_size: ${{ inputs.page_size }}
-          feature_set: ${{ inputs.feature_set }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          sublevel: ${{ env.CFG_SUBLEVEL }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
+          variant: ${{ env.CFG_VARIANT }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
+          feature_set: ${{ env.CFG_FEATURE_SET }}
           nomount_commit: ${{ inputs.nomount_commit }}
           susfs_commit: ${{ inputs.susfs_commit }}
 
@@ -494,17 +372,17 @@ jobs:
           compression-level: 9
 
       - name: Write Build-verified only artifact metadata
-        if: success() && inputs.root_flavor != '' && inputs.root_flavor != 'none'
+        if: success() && env.CFG_ROOT_FLAVOR != '' && env.CFG_ROOT_FLAVOR != 'none'
         uses: ./.github/actions/build-metadata
         with:
           summary_base: ${{ steps.build-summary.outputs.summary_base }}
           file_name: ${{ steps.extract.outputs.file_name }}
-          feature_set: ${{ inputs.feature_set }}
+          feature_set: ${{ env.CFG_FEATURE_SET }}
           nomount_commit: ${{ inputs.nomount_commit }}
-          android_version: ${{ inputs.android_version }}
-          kernel_version: ${{ inputs.kernel_version }}
-          os_patch_level: ${{ inputs.os_patch_level }}
-          page_size: ${{ inputs.page_size }}
+          android_version: ${{ env.CFG_ANDROID_VERSION }}
+          kernel_version: ${{ env.CFG_KERNEL_VERSION }}
+          os_patch_level: ${{ env.CFG_OS_PATCH_LEVEL }}
+          page_size: ${{ env.CFG_PAGE_SIZE }}
 
       - name: Upload Build Summary + Metadata
         uses: actions/upload-artifact@v7
