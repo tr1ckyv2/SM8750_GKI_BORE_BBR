@@ -101,7 +101,7 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-UltraBattery' }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-7.0.1r2-Battery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -110,7 +110,7 @@ jobs:
       EFF_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
       EFF_SUBLEVEL: ${{ inputs.sublevel || '97' }}
       EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || '2026-03' }}
-      EFF_VARIANT: ${{ inputs.variant || 'BORE-UltraBattery' }}
+      EFF_VARIANT: ${{ inputs.variant || 'BORE-7.0.1r2-Battery' }}
       EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc,Unicode' }}
       EFF_ROOT_FLAVOR: ${{ inputs.root_flavor || 'none' }}
       EFF_BRAND_NAME: ${{ inputs.brand_name || 'KazeBORE' }}
@@ -251,14 +251,22 @@ jobs:
         with:
           kernel_version: ${{ env.EFF_KERNEL_VERSION }}
 
-      - name: Apply BORE Scheduler and Ultra Battery Tweaks
+      - name: Apply Latest BORE 7.0.1r2 Scheduler and Battery Tweaks
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
           set -euo pipefail
-          curl -sL "https://raw.githubusercontent.com/firelzrd/bore-scheduler/main/patches/stable/linux-6.12-bore/0001-linux6.12-bore.patch" -o bore.patch
-          patch -p1 --fuzz=3 < bore.patch || git apply --reject bore.patch
-          rm -f bore.patch
+          rm -rf /tmp/bore-src
+          git clone --depth=1 https://github.com/firelzrd/bore-scheduler.git /tmp/bore-src
+          BORE_PATCH=$(find /tmp/bore-src/patches -type f -name "*6.12*.patch" | sort | tail -n 1)
+          if [ -z "$BORE_PATCH" ]; then
+            echo "ERROR: 6.12 BORE patch not found!"
+            find /tmp/bore-src/patches -type f
+            exit 1
+          fi
+          echo "Applying latest BORE patch: $BORE_PATCH"
+          patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --reject "$BORE_PATCH"
+          rm -rf /tmp/bore-src
           cat << 'EOF' >> wild_defconfig.fragment
           CONFIG_SCHED_BORE=y
           CONFIG_HZ_250=y
@@ -267,8 +275,9 @@ jobs:
           CONFIG_LRU_GEN=y
           CONFIG_LRU_GEN_ENABLED=y
           CONFIG_ZRAM_DEF_COMP_ZSTD=y
-          CONFIG_TCP_CONG_BBR=y
-          CONFIG_DEFAULT_BBR=y
+          CONFIG_CRYPTO_ZSTD=y
+          CONFIG_ZSTD_COMPRESS=y
+          CONFIG_ZSTD_DECOMPRESS=y
           EOF
 
       - name: Setup Misc Configs
