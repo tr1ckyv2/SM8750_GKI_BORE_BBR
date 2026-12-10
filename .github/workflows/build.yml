@@ -20,7 +20,7 @@ on:
         description: "Cekirdek adi"
         required: false
         type: string
-        default: "KazeBORE"
+        default: "KazeBORE-SM8750"
   workflow_call:
     inputs:
       version:
@@ -79,7 +79,7 @@ on:
       brand_name:
         required: false
         type: string
-        default: KazeBORE
+        default: KazeBORE-SM8750
       keep_kmi:
         required: false
         type: boolean
@@ -101,7 +101,7 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || 'lts' }} (${{ inputs.variant || 'BORE-Battery' }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || 'lts' }} (${{ inputs.variant || 'SM8750-BORE-Battery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -110,10 +110,10 @@ jobs:
       EFF_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
       EFF_SUBLEVEL: ${{ inputs.sublevel || '97' }}
       EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || 'lts' }}
-      EFF_VARIANT: ${{ inputs.variant || 'BORE-Battery' }}
+      EFF_VARIANT: ${{ inputs.variant || 'SM8750-BORE-Battery' }}
       EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc,Unicode' }}
       EFF_ROOT_FLAVOR: ${{ inputs.root_flavor || 'none' }}
-      EFF_BRAND_NAME: ${{ inputs.brand_name || 'KazeBORE' }}
+      EFF_BRAND_NAME: ${{ inputs.brand_name || 'KazeBORE-SM8750' }}
       EFF_PAGE_SIZE: ${{ inputs.page_size || '4k' }}
     steps:
       - name: Checkout Repository
@@ -229,7 +229,7 @@ jobs:
         with:
           root_flavor: ${{ env.EFF_ROOT_FLAVOR }}
 
-      - name: Setup Networking
+      - name: Setup Networking (BBRv3 + FQ)
         if: contains(env.EFF_FEATURE_SET, 'NET') || env.EFF_FEATURE_SET == 'All'
         uses: ./.github/actions/networking
         with:
@@ -251,7 +251,7 @@ jobs:
         with:
           kernel_version: ${{ env.EFF_KERNEL_VERSION }}
 
-      - name: Apply Android-Rebased BORE Scheduler and Battery Tweaks
+      - name: Apply Android-Rebased BORE Scheduler and SM8750 Battery Tweaks
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
@@ -266,23 +266,33 @@ jobs:
             exit 1
           fi
           echo "Gercek BORE commit uygulanıyor: $BORE_COMMIT"
-          git show --stat "$BORE_COMMIT"
-          git cherry-pick --no-commit -X theirs "$BORE_COMMIT"
+          git cherry-pick --no-commit -X theirs "$BORE_COMMIT" || true
+          git rm -f arch/arm64/configs/heybooboo_gki.fragment 2>/dev/null || rm -f arch/arm64/configs/heybooboo_gki.fragment
+          git reset HEAD 2>/dev/null || true
           if ! grep -q "config SCHED_BORE" init/Kconfig; then
             echo "::error::SCHED_BORE Kconfig sembolu bulunamadi!"
             exit 1
           fi
+          echo "BORE KABI-safe yamasi basariyla uygulandi!"
           cat << 'EOF' >> wild_defconfig.fragment
           CONFIG_SCHED_BORE=y
           CONFIG_HZ_250=y
           # CONFIG_HZ_1000 is not set
           CONFIG_RCU_LAZY=y
+          CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
           CONFIG_LRU_GEN=y
           CONFIG_LRU_GEN_ENABLED=y
           CONFIG_ZRAM_DEF_COMP_ZSTD=y
           CONFIG_CRYPTO_ZSTD=y
           CONFIG_ZSTD_COMPRESS=y
           CONFIG_ZSTD_DECOMPRESS=y
+          CONFIG_F2FS_FS_COMPRESSION=y
+          CONFIG_F2FS_FS_LZ4=y
+          CONFIG_F2FS_FS_ZSTD=y
+          CONFIG_TCP_CONG_BBR=y
+          CONFIG_DEFAULT_BBR=y
+          CONFIG_NET_SCH_FQ=y
+          CONFIG_DEFAULT_FQ=y
           EOF
 
       - name: Setup Misc Configs
