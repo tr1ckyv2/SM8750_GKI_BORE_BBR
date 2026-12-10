@@ -12,10 +12,10 @@ on:
         type: string
         default: "97"
       os_patch_level:
-        description: "AOSP manifest tarihi veya dal (lts / 2026-03)"
+        description: "AOSP manifest tarihi veya dal (2026-03 / lts)"
         required: true
         type: string
-        default: "lts"
+        default: "2026-03"
       brand_name:
         description: "Cekirdek adi"
         required: false
@@ -101,7 +101,7 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || 'lts' }} (${{ inputs.variant || 'SM8750-BORE-Battery' }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'SM8750-BORE-Battery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -109,7 +109,7 @@ jobs:
       EFF_ANDROID_VERSION: ${{ inputs.android_version || 'android16' }}
       EFF_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
       EFF_SUBLEVEL: ${{ inputs.sublevel || '97' }}
-      EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || 'lts' }}
+      EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || '2026-03' }}
       EFF_VARIANT: ${{ inputs.variant || 'SM8750-BORE-Battery' }}
       EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc,Unicode' }}
       EFF_ROOT_FLAVOR: ${{ inputs.root_flavor || 'none' }}
@@ -289,7 +289,6 @@ jobs:
           CONFIG_F2FS_FS_COMPRESSION=y
           CONFIG_F2FS_FS_LZ4=y
           CONFIG_F2FS_FS_ZSTD=y
-          CONFIG_DEFAULT_NET_SCH="fq"
           EOF
 
       - name: Setup Misc Configs
