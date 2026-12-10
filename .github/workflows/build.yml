@@ -289,10 +289,7 @@ jobs:
           CONFIG_F2FS_FS_COMPRESSION=y
           CONFIG_F2FS_FS_LZ4=y
           CONFIG_F2FS_FS_ZSTD=y
-          CONFIG_TCP_CONG_BBR=y
-          CONFIG_DEFAULT_BBR=y
-          CONFIG_NET_SCH_FQ=y
-          CONFIG_DEFAULT_FQ=y
+          CONFIG_DEFAULT_NET_SCH="fq"
           EOF
 
       - name: Setup Misc Configs
