@@ -258,18 +258,30 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/hb-src /tmp/bore-src
           git clone --depth=1 https://github.com/asdfmonster261/heybooboo-kernel.git /tmp/hb-src
-          BORE_PATCH=$(find /tmp/hb-src -type f -iname "*bore*.patch" | sort | tail -n 1)
+          BORE_PATCH=$(find /tmp/hb-src -type f \( -iname "*bore*.patch" -o -iname "*bore*.diff" \) | sort | tail -n 1)
           if [ -n "$BORE_PATCH" ]; then
             echo "Applying Android-rebased BORE patch: $BORE_PATCH"
-            patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --3way --reject "$BORE_PATCH"
+            patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --3way "$BORE_PATCH"
           else
-            echo "Fallback to upstream BORE with 3-way merge..."
-            git clone --depth=1 https://github.com/firelzrd/bore-scheduler.git /tmp/bore-src
-            BORE_PATCH=$(find /tmp/bore-src/patches -type f -name "*6.12*.patch" | sort | tail -n 1)
-            git apply --3way --reject "$BORE_PATCH" || true
+            echo "heybooboo repo has no standalone patch file, checking branches..."
+            rm -rf /tmp/hb-src
+            git clone --depth=1 -b 6.12 https://github.com/asdfmonster261/heybooboo-kernel.git /tmp/hb-src || true
+            BORE_PATCH=$(find /tmp/hb-src -type f \( -iname "*bore*.patch" -o -iname "*bore*.diff" \) | sort | tail -n 1)
+            if [ -n "$BORE_PATCH" ]; then
+              patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --3way "$BORE_PATCH"
+            else
+              echo "Fetching firelzrd bore-scheduler..."
+              git clone --depth=1 https://github.com/firelzrd/bore-scheduler.git /tmp/bore-src
+              BORE_PATCH=$(find /tmp/bore-src/patches -type f -name "*6.12*.patch" | sort | tail -n 1)
+              echo "Applying upstream BORE patch with 3way: $BORE_PATCH"
+              git apply --3way "$BORE_PATCH"
+            fi
           fi
           rm -rf /tmp/hb-src /tmp/bore-src
-          find . -name "*.rej" -delete
+          if ! grep -q "CONFIG_SCHED_BORE" init/Kconfig; then
+            echo "::error::SCHED_BORE Kconfig sembolu eklenemedi! BORE yamasi uygulanamamis."
+            exit 1
+          fi
           cat << 'EOF' >> wild_defconfig.fragment
           CONFIG_SCHED_BORE=y
           CONFIG_HZ_250=y
