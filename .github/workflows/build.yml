@@ -257,12 +257,16 @@ jobs:
         run: |
           set -euo pipefail
           git fetch https://github.com/asdfmonster261/heybooboo-kernel.git --tags --force
-          BORE_COMMIT=$(git log FETCH_HEAD --grep="BORE" --format="%H" | tail -n 1 || true)
+          BORE_COMMIT=$(git log FETCH_HEAD --grep="BORE" -S "config SCHED_BORE" --format="%H" | tail -n 1 || true)
           if [ -z "$BORE_COMMIT" ]; then
-            echo "::error::Heybooboo deposunda ana BORE commit bulunamadi!"
+            BORE_COMMIT=$(git log FETCH_HEAD -S "config SCHED_BORE" --format="%H" | tail -n 1 || true)
+          fi
+          if [ -z "$BORE_COMMIT" ]; then
+            echo "::error::Heybooboo deposunda SCHED_BORE ekleyen commit bulunamadi!"
             exit 1
           fi
-          echo "Ana Android-rebased BORE commit uygulanıyor: $BORE_COMMIT"
+          echo "Gercek BORE commit uygulanıyor: $BORE_COMMIT"
+          git show --stat "$BORE_COMMIT"
           git cherry-pick --no-commit -X theirs "$BORE_COMMIT"
           if ! grep -q "config SCHED_BORE" init/Kconfig; then
             echo "::error::SCHED_BORE Kconfig sembolu bulunamadi!"
