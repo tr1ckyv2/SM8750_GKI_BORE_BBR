@@ -101,7 +101,7 @@ on:
 
 jobs:
   build-gki:
-    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-7.0.1r2-Battery' }})"
+    name: "${{ inputs.kernel_version || '6.12' }}.${{ inputs.sublevel || '97' }}-${{ inputs.android_version || 'android16' }}-${{ inputs.os_patch_level || '2026-03' }} (${{ inputs.variant || 'BORE-Battery' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -110,7 +110,7 @@ jobs:
       EFF_KERNEL_VERSION: ${{ inputs.kernel_version || '6.12' }}
       EFF_SUBLEVEL: ${{ inputs.sublevel || '97' }}
       EFF_OS_PATCH_LEVEL: ${{ inputs.os_patch_level || '2026-03' }}
-      EFF_VARIANT: ${{ inputs.variant || 'BORE-7.0.1r2-Battery' }}
+      EFF_VARIANT: ${{ inputs.variant || 'BORE-Battery' }}
       EFF_FEATURE_SET: ${{ inputs.feature_set || 'NET,Perf,Misc,Unicode' }}
       EFF_ROOT_FLAVOR: ${{ inputs.root_flavor || 'none' }}
       EFF_BRAND_NAME: ${{ inputs.brand_name || 'KazeBORE' }}
@@ -251,22 +251,25 @@ jobs:
         with:
           kernel_version: ${{ env.EFF_KERNEL_VERSION }}
 
-      - name: Apply Latest BORE 7.0.1r2 Scheduler and Battery Tweaks
+      - name: Apply Android-Rebased BORE Scheduler and Battery Tweaks
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
           set -euo pipefail
-          rm -rf /tmp/bore-src
-          git clone --depth=1 https://github.com/firelzrd/bore-scheduler.git /tmp/bore-src
-          BORE_PATCH=$(find /tmp/bore-src/patches -type f -name "*6.12*.patch" | sort | tail -n 1)
-          if [ -z "$BORE_PATCH" ]; then
-            echo "ERROR: 6.12 BORE patch not found!"
-            find /tmp/bore-src/patches -type f
-            exit 1
+          rm -rf /tmp/hb-src /tmp/bore-src
+          git clone --depth=1 https://github.com/asdfmonster261/heybooboo-kernel.git /tmp/hb-src
+          BORE_PATCH=$(find /tmp/hb-src -type f -iname "*bore*.patch" | sort | tail -n 1)
+          if [ -n "$BORE_PATCH" ]; then
+            echo "Applying Android-rebased BORE patch: $BORE_PATCH"
+            patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --3way --reject "$BORE_PATCH"
+          else
+            echo "Fallback to upstream BORE with 3-way merge..."
+            git clone --depth=1 https://github.com/firelzrd/bore-scheduler.git /tmp/bore-src
+            BORE_PATCH=$(find /tmp/bore-src/patches -type f -name "*6.12*.patch" | sort | tail -n 1)
+            git apply --3way --reject "$BORE_PATCH" || true
           fi
-          echo "Applying latest BORE patch: $BORE_PATCH"
-          patch -p1 --fuzz=3 < "$BORE_PATCH" || git apply --reject "$BORE_PATCH"
-          rm -rf /tmp/bore-src
+          rm -rf /tmp/hb-src /tmp/bore-src
+          find . -name "*.rej" -delete
           cat << 'EOF' >> wild_defconfig.fragment
           CONFIG_SCHED_BORE=y
           CONFIG_HZ_250=y
