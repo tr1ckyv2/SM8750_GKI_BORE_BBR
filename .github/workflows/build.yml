@@ -251,23 +251,19 @@ jobs:
         with:
           kernel_version: ${{ env.EFF_KERNEL_VERSION }}
 
-      - name: Apply Android-Rebased BORE Commit from Heybooboo and Battery Tweaks
+      - name: Apply Android-Rebased BORE Scheduler and Battery Tweaks
         shell: bash
         working-directory: ${{ github.workspace }}/kernel/common
         run: |
           set -euo pipefail
           git fetch https://github.com/asdfmonster261/heybooboo-kernel.git --tags --force
-          BORE_COMMIT=$(git log FETCH_HEAD --grep="BORE" --format="%H" -n 1 || true)
+          BORE_COMMIT=$(git log FETCH_HEAD --grep="BORE" --format="%H" | tail -n 1 || true)
           if [ -z "$BORE_COMMIT" ]; then
-            echo "::error::Heybooboo deposunda BORE commit bulunamadi!"
+            echo "::error::Heybooboo deposunda ana BORE commit bulunamadi!"
             exit 1
           fi
-          echo "Uygulanan Android-rebased BORE commit: $BORE_COMMIT"
-          git cherry-pick --no-commit "$BORE_COMMIT" || {
-            echo "::error::BORE commit cherry-pick sirasinda cakisma olustu!"
-            git status
-            exit 1
-          }
+          echo "Ana Android-rebased BORE commit uygulanıyor: $BORE_COMMIT"
+          git cherry-pick --no-commit -X theirs "$BORE_COMMIT"
           if ! grep -q "config SCHED_BORE" init/Kconfig; then
             echo "::error::SCHED_BORE Kconfig sembolu bulunamadi!"
             exit 1
